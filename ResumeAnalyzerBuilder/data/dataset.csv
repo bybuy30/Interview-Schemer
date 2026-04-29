@@ -1,0 +1,15 @@
+text,intent
+"I know Python and SQL",skills
+"My skills include data science and machine learning",skills
+"I built an e-commerce web app",projects
+"Created a resume analyzer using FastAPI",projects
+"I completed my B.Tech in Computer Science",education
+"Graduated from Delhi University in 2024",education
+"I worked at a startup as backend developer",experience
+"Interned at Infosys as software engineer",experience
+"I can speak English and Hindi",languages
+"Languages include English, Hindi, Urdu",languages
+"My hobbies are reading and chess",hobbies
+"I enjoy football and photography",hobbies
+"My email is user@example.com",contact
+"My phone number is 9876543210",contact

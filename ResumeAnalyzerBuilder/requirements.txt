@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+scikit-learn
+nltk
+pandas
+fpdf2
+openai
+python-dotenv
+requests

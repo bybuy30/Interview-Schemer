@@ -1,0 +1,10 @@
+Flask
+Flask-Cors
+scikit-learn
+nltk
+pandas
+fpdf2
+google-generativeai
+python-dotenv
+requests
+openpyxl

@@ -1,0 +1,6 @@
+[
+  {"text": "I know Python and Java", "intent": "skills"},
+  {"text": "I built a web app", "intent": "projects"},
+  {"text": "I graduated from MIT", "intent": "education"},
+  {"text": "I worked at Google", "intent": "experience"}
+]
