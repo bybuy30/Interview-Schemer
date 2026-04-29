@@ -7,155 +7,35 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     <style>
-        .chatbot-modal {
-            position: fixed;
-            bottom: 80px;
-            right: 30px;
-            width: 350px;
-            max-height: 500px;
-            background-color: #1f1f1f;
-            border-radius: 15px;
-            box-shadow: 0 0 20px rgba(0, 0, 0, 0.5);
-            overflow: hidden;
-            display: none;
-            flex-direction: column;
-            z-index: 9999;
-        }
-        .chatbot-header {
-            background: #4CAF50;
-            color: white;
-            padding: 1rem;
-            font-weight: bold;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        .chatbot-body {
-            flex: 1;
-            padding: 1rem;
-            overflow-y: auto;
-            background-color: #2c2c2c;
-            color: #fff;
-            font-size: 0.9rem;
-        }
-        .chat-entry {
-            margin-bottom: 12px;
-            line-height: 1.5;
-        }
-        .chat-entry.user {
-            color: #86efac;
-        }
-        .chat-entry.assistant {
-            color: #f8fafc;
-        }
-        .chat-panel-block {
-            margin-top: 10px;
-            padding: 10px;
-            border-radius: 10px;
-            background: rgba(255, 255, 255, 0.06);
-        }
-        .chat-panel-block h4 {
-            margin: 0 0 8px;
-            color: #93c5fd;
-            font-size: 0.9rem;
-        }
-        .chat-panel-block ul {
-            margin: 0;
-            padding-left: 18px;
-        }
-        .chatbot-input {
-            display: flex;
-            align-items: center;
-            background: #2c2c2c;
-            border-top: 1px solid #333;
-            padding: 5px;
-            border-radius: 5px;
-        }
-        .chatbot-input input {
-            flex: 1;
-            padding: 0.8rem;
-            border: none;
-            background: transparent;
-            color: #B0B0B0;
-            font-size: 1em;
-            outline: none;
-        }
-        .chatbot-input input::placeholder {
-            color: #B0B0B0;
-        }
-        .chatbot-input button {
-            background: #4CAF50;
-            color: white;
-            border: none;
-            padding: 0.8rem 1.5rem;
-            cursor: pointer;
-            border-radius: 0 5px 5px 0;
-            font-weight: 600;
-            transition: background 0.3s ease;
-        }
-        .chatbot-input button:hover {
-            background: #45a049;
-        }
-        .chatbot-toggle {
-            position: fixed;
-            bottom: 20px;
-            right: 30px;
-            background: #4CAF50;
-            border-radius: 50%;
-            padding: 15px;
-            color: white;
-            font-size: 20px;
-            cursor: pointer;
-            z-index: 999;
-        }
+        /* Analyzer-specific styles */
         .loading-spinner {
             display: none;
             text-align: center;
             padding: 20px;
+            color: var(--text-secondary);
         }
         .spinner {
-            border: 4px solid #f3f3f3;
-            border-top: 4px solid #3498db;
+            border: 3px solid var(--border);
+            border-top: 3px solid var(--accent);
             border-radius: 50%;
-            width: 30px;
-            height: 30px;
-            animation: spin 1s linear infinite;
+            width: 28px;
+            height: 28px;
+            animation: spin 0.8s linear infinite;
             display: inline-block;
         }
         @keyframes spin {
-            0% { transform: rotate(0deg); }
+            0%   { transform: rotate(0deg); }
             100% { transform: rotate(360deg); }
-        }
-        .progress-container {
-            width: 100%;
-            background-color: #e0e0e0;
-            border-radius: 5px;
-            overflow: hidden;
-            position: relative;
-            height: 20px;
-        }
-        .progress-container div {
-            height: 100%;
-            background-color: #4caf50;
-            transition: width 0.5s ease-in-out;
-        }
-        .progress-text {
-            position: absolute;
-            top: 0;
-            left: 50%;
-            transform: translateX(-50%);
-            color: #333;
-            font-weight: bold;
-            line-height: 20px;
         }
         .feature-card ul {
             list-style-type: disc;
             padding-left: 20px;
+            color: var(--text-secondary);
         }
         .error-message {
-            color: red;
-            font-weight: bold;
-            margin-top: 10px;
+            color: var(--danger);
+            font-size: 0.875rem;
+            margin-top: 0.75rem;
         }
     </style>
 </head>

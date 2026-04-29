@@ -4,7 +4,9 @@ scikit-learn
 nltk
 pandas
 fpdf2
-google-generativeai
 python-dotenv
 requests
 openpyxl
+google-generativeai
+transformers
+torch

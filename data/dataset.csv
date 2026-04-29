@@ -1,15 +1,133 @@
 text,intent
-"I know Python and SQL",skills
-"My skills include data science and machine learning",skills
-"I built an e-commerce web app",projects
-"Created a resume analyzer using FastAPI",projects
-"I completed my B.Tech in Computer Science",education
-"Graduated from Delhi University in 2024",education
-"I worked at a startup as backend developer",experience
-"Interned at Infosys as software engineer",experience
-"I can speak English and Hindi",languages
-"Languages include English, Hindi, Urdu",languages
-"My hobbies are reading and chess",hobbies
-"I enjoy football and photography",hobbies
-"My email is user@example.com",contact
-"My phone number is 9876543210",contact
+"I know Python, Java and SQL",skills
+"My skills include machine learning and data analysis",skills
+"I am good at React and Node.js",skills
+"I have experience with TensorFlow and deep learning",skills
+"I’m skilled in frontend development",skills
+"I work with Flask, FastAPI and PostgreSQL",skills
+"I know Docker, Kubernetes and AWS",skills
+"I am proficient in JavaScript and TypeScript",skills
+"I use Git and GitHub for version control",skills
+"My technical skills are pandas, NumPy and scikit-learn",skills
+"I am comfortable with REST APIs and backend development",skills
+"I have strong skills in cloud deployment and CI CD",skills
+"I worked as a backend developer at a startup",experience
+"I did an internship at Infosys",experience
+"I have 2 years of experience in web development",experience
+"I was a software engineer at TCS",experience
+"I worked on scalable systems",experience
+"I served as a data analyst in my previous role",experience
+"I handled API integration and deployment",experience
+"I was a product intern at a fintech company",experience
+"I worked remotely with cross functional teams",experience
+"I contributed to production monitoring and bug fixing",experience
+"I managed client requirements and delivery timelines",experience
+"I was part of the engineering team at Amazon",experience
+"I studied Computer Science at XYZ University",education
+"I completed my B.Tech in IT",education
+"I graduated from ABC college",education
+"I did my masters in data science",education
+"I have a degree in engineering",education
+"I earned a bachelor’s in information technology",education
+"I finished MCA in 2023",education
+"I studied Electronics and Communication at Anna University",education
+"I completed my diploma in software engineering",education
+"I graduated in 2022 from Delhi University",education
+"I pursued BSc in Mathematics",education
+"I completed M.Tech in Computer Science",education
+"I built a chatbot using NLP",projects
+"I developed a portfolio website",projects
+"I worked on an AI resume analyzer",projects
+"I created an e-commerce application",projects
+"I made a mobile app for tracking fitness",projects
+"I built a fraud detection dashboard",projects
+"I created a recommendation system for movies",projects
+"I developed a blog platform with authentication",projects
+"I made a resume builder using Flask",projects
+"I worked on a sentiment analysis project",projects
+"I built an attendance management system",projects
+"I created an inventory app for small businesses",projects
+"I am a passionate software developer",summary
+"I am a hardworking and motivated individual",summary
+"I love solving real-world problems",summary
+"I am interested in AI and machine learning",summary
+"I am a quick learner and team player",summary
+"I am an enthusiastic backend engineer focused on reliability",summary
+"I am a data driven developer who likes solving business problems",summary
+"I am a self motivated graduate looking for software roles",summary
+"I am a full stack developer with strong debugging skills",summary
+"I am a detail oriented engineer with a growth mindset",summary
+"I am passionate about building useful digital products",summary
+"I am a collaborative developer who enjoys learning new tools",summary
+"I enjoy playing football",hobbies
+"My hobbies include reading and traveling",hobbies
+"I like coding in my free time",hobbies
+"I enjoy photography",hobbies
+"I play chess",hobbies
+"I spend my weekends hiking and cycling",hobbies
+"I enjoy sketching and painting",hobbies
+"My hobbies are music and gaming",hobbies
+"I like gardening and cooking",hobbies
+"I enjoy volunteering and mentoring students",hobbies
+"I love solving puzzles in my free time",hobbies
+"I enjoy watching documentaries and reading books",hobbies
+"I know English and Hindi",languages
+"I can speak Tamil and Telugu",languages
+"I am fluent in English",languages
+"I know multiple languages like French and Spanish",languages
+"I speak Kannada",languages
+"I can communicate in Bengali and English",languages
+"My languages are Urdu, Hindi and English",languages
+"I am comfortable speaking German",languages
+"I can read and write in Marathi",languages
+"I know conversational Japanese",languages
+"I can speak Malayalam",languages
+"I am fluent in Tamil and English",languages
+"prepare me for interview",interview
+"give me interview questions",interview
+"help me with interview prep",interview
+"what questions will be asked",interview
+"test my knowledge",interview
+"can you start a mock interview",interview
+"ask me technical interview questions",interview
+"help me prepare for backend interviews",interview
+"i want role based interview practice",interview
+"generate questions from my resume",interview
+"quiz me for software engineer interview",interview
+"let's do interview preparation",interview
+"find jobs for me",job_search
+"show job openings",job_search
+"recommend jobs based on my resume",job_search
+"search jobs for backend developer",job_search
+"give me job opportunities",job_search
+"find software roles that match my skills",job_search
+"show me openings in data science",job_search
+"can you suggest relevant job listings",job_search
+"look for jobs based on my experience",job_search
+"help me search for developer positions",job_search
+"show available roles for machine learning engineer",job_search
+"what jobs fit my profile",job_search
+"hello",greeting
+"hi",greeting
+"hey",greeting
+"good morning",greeting
+"what’s up",greeting
+"good evening",greeting
+"hi there",greeting
+"hey assistant",greeting
+"hello resume bot",greeting
+"good afternoon",greeting
+"yo",greeting
+"how are you",greeting
+"I need help",general
+"what can you do",general
+"tell me something",general
+"I don’t know what to add",general
+"guide me",general
+"help me build my resume",general
+"I am not sure where to start",general
+"can you assist me",general
+"what should I do next",general
+"show me how this works",general
+"I need some guidance",general
+"help me organize my resume",general

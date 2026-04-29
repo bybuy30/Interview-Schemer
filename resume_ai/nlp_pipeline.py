@@ -14,7 +14,11 @@ STOP_WORDS = set(stopwords.words("english"))
 
 
 def clean_text(text: str) -> str:
-    cleaned = re.sub(r"[^\w\s]", " ", text.lower().strip())
+    normalized = text.lower().strip()
+    normalized = re.sub(r"\bi'm\b", "i am", normalized)
+    normalized = re.sub(r"\bcan't\b", "cannot", normalized)
+    normalized = re.sub(r"\bwon't\b", "will not", normalized)
+    cleaned = re.sub(r"[^\w\s]", " ", normalized)
     return re.sub(r"\s+", " ", cleaned)
 
 

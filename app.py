@@ -15,10 +15,11 @@ from feedback.feedback import FeedbackManager
 import base64
 from collections import Counter
 from ml.ml_integration import (
+    decide_response_type,
     enhance_text_ml,
-    generate_conversational_reply,
+    enhance_extracted_entities,
+    generate_response,
     generate_interview_questions as generate_interview_questions_ml,
-    polish_with_gemini,
     predict_intent,
 )
 from utils.adzuna_integration import fetch_and_rank_jobs
@@ -33,274 +34,611 @@ CHAT_PAGE_TEMPLATE = """
     <title>AI Resume Platform</title>
     <style>
         :root {
-            --bg: #f3efe7;
-            --panel: #fffdf8;
-            --panel-strong: #1e293b;
-            --accent: #c2410c;
-            --accent-soft: #fed7aa;
-            --text: #172033;
-            --muted: #64748b;
-            --border: #e2ddd4;
-            --user: #ea580c;
-            --assistant: #0f766e;
+            --bg-1: #0f0a1f;
+            --bg-2: #161126;
+            --panel: #171128;
+            --panel-2: #1d1730;
+            --panel-3: #120d22;
+            --line: rgba(255, 255, 255, 0.10);
+            --line-strong: #6a4cff;
+            --text: #f4f1fb;
+            --muted: #b7b1cb;
+            --accent: #6a4cff;
+            --accent-2: #5a3fe0;
+            --accent-3: #2a2343;
+            --success: #69d6a3;
+            --danger: #ff7a8e;
         }
         * { box-sizing: border-box; }
+        html, body { min-height: 100%; }
         body {
             margin: 0;
-            font-family: Georgia, "Times New Roman", serif;
-            background:
-                radial-gradient(circle at top left, #fff7ed 0%, transparent 35%),
-                radial-gradient(circle at top right, #e0f2fe 0%, transparent 30%),
-                linear-gradient(135deg, #f8f5ef 0%, #efe8dc 100%);
+            font-family: "Rasmus Andersson", "IBM Plex Sans", "Segoe UI", sans-serif;
             color: var(--text);
-            min-height: 100vh;
+            background-color: var(--bg-1);
+        }
+        button, input, select, textarea {
+            font: inherit;
         }
         .shell {
-            max-width: 1280px;
-            margin: 0 auto;
-            padding: 28px 18px 36px;
+            min-height: 100vh;
+            padding: 22px;
         }
-        .hero-card, .panel {
-            background: rgba(255, 253, 248, 0.92);
-            border: 1px solid var(--border);
-            border-radius: 24px;
-            box-shadow: 0 18px 60px rgba(15, 23, 42, 0.08);
-            backdrop-filter: blur(8px);
-        }
-        .hero-card { padding: 20px; margin-bottom: 18px; }
-        h1 {
-            font-size: clamp(2.1rem, 4vw, 4rem);
-            line-height: 0.95;
-            margin: 0 0 14px;
-            letter-spacing: -0.04em;
-        }
-        .subtitle {
-            font-size: 1rem;
-            line-height: 1.65;
-            color: var(--muted);
-            max-width: 60ch;
-            margin: 0 0 20px;
-        }
-        .nav-links {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-        }
-        .nav-links a, .nav-links button {
-            text-decoration: none;
-            border: none;
-            background: var(--panel-strong);
-            color: white;
-            padding: 12px 16px;
-            border-radius: 999px;
-            cursor: pointer;
-            font-size: 0.92rem;
-        }
-        .nav-links button.secondary {
-            background: transparent;
-            color: var(--panel-strong);
-            border: 1px solid var(--border);
-        }
-        .stat-grid {
+        .top-pills {
             display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px;
-            padding: 18px;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 14px;
+            margin-bottom: 18px;
         }
-        .stat {
-            background: linear-gradient(180deg, #fff 0%, #f8fafc 100%);
-            border: 1px solid var(--border);
-            border-radius: 18px;
-            padding: 16px;
+        .pill {
+            min-height: 82px;
+            border-radius: 999px;
+            border: 1px solid var(--line);
+            background-color: var(--panel-2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 12px 18px;
         }
-        .stat-label {
-            font-size: 0.85rem;
+        .pill-stat {
+            text-align: center;
+        }
+        .pill-label {
             color: var(--muted);
-            margin-bottom: 8px;
+            font-size: 0.82rem;
+            letter-spacing: 0.02em;
+            margin-bottom: 6px;
         }
-        .stat-value {
-            font-size: 1.35rem;
-            font-weight: bold;
+        .pill-value {
+            font-size: 1.25rem;
+            font-weight: 700;
+        }
+        .pill-action {
+            cursor: pointer;
+            color: var(--text);
+            transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+        }
+        .pill-action:hover {
+            background-color: #20193a;
+            border-color: var(--line-strong);
         }
         .workspace {
             display: grid;
-            grid-template-columns: 1fr 1.2fr;
+            grid-template-columns: minmax(320px, 0.86fr) minmax(420px, 1.14fr);
             gap: 18px;
-            align-items: start;
+            min-height: calc(100vh - 144px);
+        }
+        .panel {
+            border-radius: 34px;
+            border: 1px solid var(--line);
+            background-color: var(--panel);
         }
         .chat-panel {
-            padding: 18px;
-        }
-        .chat-header {
+            padding: 28px;
             display: flex;
-            justify-content: space-between;
+            flex-direction: column;
+            min-height: 0;
+        }
+        .chat-brand {
+            display: flex;
+            flex-direction: column;
             align-items: center;
-            gap: 12px;
-            margin-bottom: 14px;
+            text-align: center;
+            padding-bottom: 24px;
         }
-        .chat-header h2, .resume-panel h2 {
+        .brand-orb {
+            width: 98px;
+            height: 98px;
+            border-radius: 50%;
+            border: 1px solid var(--line);
+            background-color: var(--accent);
+            margin-bottom: 16px;
+        }
+        .chat-brand h1 {
             margin: 0;
-            font-size: 1.35rem;
+            font-size: clamp(1.8rem, 3vw, 2.8rem);
+            letter-spacing: -0.04em;
         }
-        .hint {
+        .chat-brand p {
+            margin: 10px 0 0;
+            max-width: 28rem;
             color: var(--muted);
-            font-size: 0.92rem;
+            line-height: 1.6;
+            font-size: 0.96rem;
         }
-        #messages {
-            height: 520px;
+        .messages {
+            flex: 1;
+            min-height: 0;
             overflow-y: auto;
-            padding: 8px 4px 8px 0;
+            padding-right: 6px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .messages::-webkit-scrollbar,
+        .content-scroll::-webkit-scrollbar,
+        .code-block::-webkit-scrollbar {
+            width: 8px;
+        }
+        .messages::-webkit-scrollbar-thumb,
+        .content-scroll::-webkit-scrollbar-thumb,
+        .code-block::-webkit-scrollbar-thumb {
+            background: rgba(216, 76, 255, 0.26);
+            border-radius: 999px;
         }
         .message {
-            margin-bottom: 14px;
             display: flex;
         }
-        .message.user { justify-content: flex-end; }
-        .message.assistant { justify-content: flex-start; }
+        .message.user {
+            justify-content: flex-end;
+        }
+        .message.assistant {
+            justify-content: flex-start;
+        }
         .bubble {
-            max-width: 82%;
+            max-width: 86%;
             padding: 14px 16px;
-            border-radius: 18px;
+            border-radius: 22px;
+            line-height: 1.55;
             white-space: pre-wrap;
-            line-height: 1.5;
             border: 1px solid transparent;
         }
         .message.user .bubble {
-            background: rgba(234, 88, 12, 0.10);
-            border-color: rgba(234, 88, 12, 0.18);
+            background-color: #6a4cff;
+            color: white;
         }
         .message.assistant .bubble {
-            background: rgba(15, 118, 110, 0.09);
-            border-color: rgba(15, 118, 110, 0.16);
+            background-color: #221b35;
+            border-color: rgba(255, 255, 255, 0.08);
         }
         .composer {
             display: grid;
-            grid-template-columns: 1fr auto;
+            grid-template-columns: 1fr 120px;
             gap: 12px;
-            margin-top: 14px;
+            margin-top: 18px;
         }
-        textarea {
+        .composer textarea,
+        .field,
+        .builder-input,
+        .builder-textarea {
             width: 100%;
-            min-height: 74px;
+            border: 1px solid rgba(255,255,255,0.10);
+            border-radius: 18px;
+            background-color: #1b1530;
+            color: var(--text);
+            padding: 14px 16px;
+            outline: none;
+            transition: border-color 0.2s ease, background-color 0.2s ease;
+        }
+        .composer textarea:focus,
+        .field:focus,
+        .builder-input:focus,
+        .builder-textarea:focus,
+        select.field:focus {
+            border-color: var(--line-strong);
+            background-color: #21193a;
+        }
+        .composer textarea {
+            min-height: 78px;
             max-height: 220px;
             resize: vertical;
-            border: 1px solid var(--border);
-            border-radius: 18px;
-            padding: 14px 16px;
-            font: inherit;
-            color: var(--text);
-            background: #fff;
+        }
+        .send-btn,
+        .ghost-btn,
+        .apply-btn,
+        .builder-action {
+            border: 1px solid var(--accent);
+            border-radius: 8px;
+            background-color: var(--accent);
+            color: white;
+            cursor: pointer;
+            transition: transform 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+        }
+        .send-btn:hover,
+        .ghost-btn:hover,
+        .apply-btn:hover,
+        .builder-action:hover {
+            background-color: var(--accent-2);
+            border-color: var(--accent-2);
         }
         .send-btn {
-            align-self: end;
-            border: none;
-            border-radius: 18px;
-            background: var(--accent);
-            color: white;
-            padding: 0 20px;
-            min-height: 54px;
-            cursor: pointer;
-            font-weight: bold;
+            padding: 0 12px;
+            min-height: 78px;
+            font-weight: 700;
+            letter-spacing: 0.03em;
         }
         .send-btn:disabled {
-            opacity: 0.6;
+            opacity: 0.65;
             cursor: wait;
-        }
-        .tabs {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-bottom: 14px;
-        }
-        .tab-btn {
-            border: 1px solid var(--border);
-            border-radius: 999px;
-            padding: 8px 12px;
-            background: white;
-            cursor: pointer;
-            font-size: 0.9rem;
-        }
-        .tab-btn.active {
-            background: var(--panel-strong);
-            color: white;
-        }
-        .tab-panel { display: none; }
-        .tab-panel.active { display: block; }
-        #resumeJson, .json-box {
-            margin: 12px 0 0;
-            background: #111827;
-            color: #e5eefc;
-            border-radius: 18px;
-            padding: 16px;
-            min-height: 420px;
-            overflow: auto;
-            font-size: 0.9rem;
-            line-height: 1.55;
-        }
-        .card {
-            border: 1px solid var(--border);
-            border-radius: 16px;
-            padding: 12px;
-            background: white;
-            margin-bottom: 12px;
-        }
-        .field {
-            width: 100%;
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            padding: 10px;
-            margin: 6px 0 10px;
-        }
-        .btn {
-            border: none;
-            border-radius: 10px;
-            background: var(--panel-strong);
-            color: white;
-            padding: 10px 14px;
-            cursor: pointer;
         }
         .status {
             min-height: 22px;
             color: var(--muted);
             margin-top: 10px;
+            font-size: 0.9rem;
+        }
+        .content-panel {
+            padding: 22px;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
+        .tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 18px;
+        }
+        .tab-btn {
+            border: 1px solid var(--accent);
+            border-radius: 999px;
+            padding: 12px 16px;
+            background-color: transparent;
+            color: var(--muted);
+            cursor: pointer;
+            transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+        }
+        .tab-btn:hover,
+        .tab-btn.active {
+            color: var(--text);
+            border-color: var(--accent);
+            background-color: var(--accent);
+        }
+        .content-shell {
+            flex: 1;
+            min-height: 0;
+            border-radius: 28px;
+            border: 1px solid var(--line);
+            background-color: var(--panel-3);
+            padding: 22px;
+        }
+        .tab-panel {
+            display: none;
+            height: 100%;
+        }
+        .tab-panel.active {
+            display: block;
+        }
+        .content-scroll {
+            height: 100%;
+            overflow-y: auto;
+            padding-right: 4px;
+        }
+        .section-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+        .section-title h2,
+        .section-title h3,
+        .card-title {
+            margin: 0;
+            font-size: 1.2rem;
+        }
+        .section-title p,
+        .subtle {
+            margin: 6px 0 0;
+            color: var(--muted);
+            line-height: 1.55;
             font-size: 0.92rem;
         }
-        @media (max-width: 960px) {
-            .workspace { grid-template-columns: 1fr; }
-            #messages, #resumeJson {
-                min-height: 360px;
-                height: auto;
+        .analysis-grid,
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+        .glass-card,
+        .job-card,
+        .question-card,
+        .builder-card {
+            border-radius: 22px;
+            border: 1px solid rgba(255,255,255,0.10);
+            background-color: #1a142c;
+            padding: 18px;
+        }
+        .metric-ring {
+            width: 154px;
+            height: 154px;
+            margin: 8px auto 14px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background-color: #1d1730;
+            border: 10px solid rgba(255,255,255,0.08);
+        }
+        .metric-ring::before {
+            content: "";
+            width: 116px;
+            height: 116px;
+            border-radius: 50%;
+            background-color: #140f24;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        .metric-ring span {
+            position: absolute;
+            font-size: 1.65rem;
+            font-weight: 700;
+        }
+        .progress-group {
+            display: grid;
+            gap: 14px;
+        }
+        .progress-item {
+            display: grid;
+            gap: 6px;
+        }
+        .progress-label {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.9rem;
+            color: var(--muted);
+        }
+        .progress-bar {
+            height: 10px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.06);
+            overflow: hidden;
+        }
+        .progress-bar span {
+            display: block;
+            height: 100%;
+            border-radius: 999px;
+            background-color: var(--accent);
+        }
+        .skill-bars {
+            display: grid;
+            gap: 12px;
+        }
+        .skill-row {
+            display: grid;
+            grid-template-columns: 120px 1fr 48px;
+            gap: 10px;
+            align-items: center;
+        }
+        .skill-name {
+            color: var(--text);
+            font-size: 0.9rem;
+        }
+        .skill-track {
+            height: 10px;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.06);
+            overflow: hidden;
+        }
+        .skill-track span {
+            display: block;
+            height: 100%;
+            border-radius: 999px;
+            background-color: var(--success);
+        }
+        .skill-count {
+            color: var(--muted);
+            text-align: right;
+            font-size: 0.86rem;
+        }
+        .chips,
+        .tag-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .chip,
+        .tag {
+            border-radius: 999px;
+            border: 1px solid rgba(255,255,255,0.10);
+            background-color: #201938;
+            padding: 8px 12px;
+            color: var(--text);
+            font-size: 0.86rem;
+        }
+        .suggestion-list,
+        .question-list {
+            margin: 0;
+            padding-left: 18px;
+            color: var(--text);
+            line-height: 1.7;
+        }
+        .job-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 16px;
+        }
+        .job-card {
+            display: grid;
+            gap: 12px;
+            transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+        }
+        .job-card:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent);
+            background-color: #211a36;
+        }
+        .job-card h3,
+        .question-card h3 {
+            margin: 0;
+            font-size: 1.08rem;
+        }
+        .job-company {
+            color: var(--success);
+            font-size: 0.9rem;
+        }
+        .job-copy {
+            color: var(--muted);
+            line-height: 1.6;
+            font-size: 0.9rem;
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+            -webkit-line-clamp: 3;
+        }
+        .job-meta {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+        .score-pill {
+            border-radius: 999px;
+            padding: 6px 10px;
+            background-color: #241d3b;
+            color: var(--muted);
+            font-size: 0.82rem;
+        }
+        .apply-btn,
+        .ghost-btn,
+        .builder-action {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 42px;
+            padding: 0 14px;
+            text-decoration: none;
+        }
+        .ghost-btn {
+            background-color: transparent;
+            color: var(--text);
+        }
+        .question-groups {
+            display: grid;
+            gap: 16px;
+        }
+        .builder-layout {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        .builder-card {
+            display: grid;
+            gap: 12px;
+        }
+        .builder-card.full {
+            grid-column: 1 / -1;
+        }
+        .builder-stack {
+            display: grid;
+            gap: 10px;
+        }
+        .builder-item {
+            border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.10);
+            background-color: #1d1732;
+            padding: 12px;
+        }
+        .builder-item h4 {
+            margin: 0 0 6px;
+            font-size: 0.96rem;
+        }
+        .builder-item p {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.55;
+            font-size: 0.88rem;
+        }
+        .code-block {
+            margin: 0;
+            height: 100%;
+            overflow: auto;
+            border-radius: 22px;
+            border: 1px solid rgba(255,255,255,0.10);
+            background-color: #120d21;
+            color: #e9deff;
+            padding: 22px;
+            line-height: 1.6;
+            font-size: 0.9rem;
+        }
+        .empty-state {
+            border-radius: 22px;
+            border: 1px dashed rgba(255,255,255,0.12);
+            padding: 20px;
+            color: var(--muted);
+            text-align: center;
+            background-color: #181228;
+        }
+        .hidden-file-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+        }
+        .hidden-file-label input {
+            display: none;
+        }
+        .file-chip {
+            border-radius: 999px;
+            border: 1px solid rgba(255,255,255,0.10);
+            background-color: #1c1630;
+            padding: 10px 14px;
+            color: var(--muted);
+        }
+        @media (max-width: 1240px) {
+            .top-pills {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+            .job-grid,
+            .analysis-grid,
+            .dashboard-grid,
+            .builder-layout {
+                grid-template-columns: 1fr;
+            }
+        }
+        @media (max-width: 980px) {
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+            .top-pills {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+            .shell {
+                padding: 16px;
+            }
+            .content-shell,
+            .chat-panel {
+                min-height: auto;
+            }
+        }
+        @media (max-width: 640px) {
+            .top-pills {
+                grid-template-columns: 1fr;
+            }
+            .composer {
+                grid-template-columns: 1fr;
+            }
+            .send-btn {
+                min-height: 56px;
             }
         }
     </style>
 </head>
 <body>
-        </section>
-        <section class="hero-card stat-grid">
-            <div class="stat"><div class="stat-label">Conversation memory</div><div class="stat-value" id="memoryCount">{{ history|length }} turns</div></div>
-            <div class="stat"><div class="stat-label">Skills captured</div><div class="stat-value" id="skillCount">{{ resume.skills|length }}</div></div>
-            <div class="stat"><div class="stat-label">Experience entries</div><div class="stat-value" id="experienceCount">{{ resume.experience|length }}</div></div>
-            <div class="stat"><div class="stat-label">Projects captured</div><div class="stat-value" id="projectCount">{{ resume.projects|length }}</div></div>
-            <button class="secondary" type="button" id="clearChatButton">Clear Chat</button>
+    <div class="shell">
+        <section class="top-pills">
+            <div class="pill"><div class="pill-stat"><div class="pill-label">Conversation Memory</div><div class="pill-value" id="memoryCount">{{ history|length }} turns</div></div></div>
+            <div class="pill"><div class="pill-stat"><div class="pill-label">Skills Captured</div><div class="pill-value" id="skillCount">{{ resume.skills|length }}</div></div></div>
+            <div class="pill"><div class="pill-stat"><div class="pill-label">Experience Entries</div><div class="pill-value" id="experienceCount">{{ resume.experience|length }}</div></div></div>
+            <div class="pill"><div class="pill-stat"><div class="pill-label">Projects Captured</div><div class="pill-value" id="projectCount">{{ resume.projects|length }}</div></div></div>
+            <button class="pill pill-action" type="button" id="clearChatButton"><div class="pill-stat"><div class="pill-label">Session Control</div><div class="pill-value">Clear Chat</div></div></button>
         </section>
 
         <section class="workspace">
-            <div class="panel chat-panel">
-                <div class="chat-header">
-                    <div>
-                        <h2>AI Resume Assistant</h2>
-                        <div class="hint">Tell me about your skills, experience, projects, education, or career goals.</div>
-                    </div>
+            <aside class="panel chat-panel">
+                <div class="chat-brand">
+                    <div class="brand-orb" aria-hidden="true"></div>
+                    <h1>AI Resume Platform</h1>
+                    <p>Talk naturally about your background. The assistant extracts structured resume data, sharpens your story, and updates every workspace tab in real time.</p>
                 </div>
-                <div id="messages"></div>
+                <div class="messages" id="messages"></div>
                 <form id="chatForm" class="composer">
-                    <textarea id="messageInput" placeholder="Example: I worked as a backend developer at a fintech startup and built Python APIs."></textarea>
-                    <button class="send-btn" id="sendButton" type="submit">Send</button>
+                    <textarea id="messageInput" placeholder="Example: I worked as a backend developer at a fintech startup and built Python APIs with Flask and PostgreSQL."></textarea>
+                    <button class="send-btn" id="sendButton" type="submit">SEND</button>
                 </form>
                 <div class="status" id="statusText"></div>
-            </div>
+            </aside>
 
-            <div class="panel resume-panel" style="padding:18px;">
+            <section class="panel content-panel">
                 <div class="tabs">
                     <button class="tab-btn active" data-tab="tab-analyzer">Resume Analyzer</button>
                     <button class="tab-btn" data-tab="tab-builder">Resume Builder</button>
@@ -309,42 +647,200 @@ CHAT_PAGE_TEMPLATE = """
                     <button class="tab-btn" data-tab="tab-interview">Interview Schemer</button>
                     <button class="tab-btn" data-tab="tab-json">Live Resume JSON</button>
                 </div>
-                <div id="tab-analyzer" class="tab-panel active">
-                    <div class="card">
-                        <h2>Resume Analyzer</h2>
-                        <p class="hint">Upload PDF or DOCX for ATS analysis.</p>
-                        <form id="analyzerForm">
-                            <select class="field" id="categoryInput" name="category"></select>
-                            <select class="field" id="roleInput" name="role"></select>
-                            <input class="field" type="file" name="resume" accept=".pdf,.docx">
-                            <button class="btn" type="submit">Analyze</button>
-                        </form>
-                        <pre class="json-box" id="analyzerResult"></pre>
+
+                <div class="content-shell">
+                    <div id="tab-analyzer" class="tab-panel active">
+                        <div class="content-scroll">
+                            <div class="section-title">
+                                <div>
+                                    <h2>Resume Analyzer</h2>
+                                    <p>Upload a resume to get ATS insights, missing skills, and improvement suggestions.</p>
+                                </div>
+                            </div>
+                            <div class="glass-card" style="margin-bottom: 16px;">
+                                <form id="analyzerForm" class="analysis-grid">
+                                    <select class="field" id="categoryInput" name="category"></select>
+                                    <select class="field" id="roleInput" name="role"></select>
+                                    <label class="hidden-file-label">
+                                        <input type="file" id="resumeFileInput" name="resume" accept=".pdf,.docx">
+                                        <span class="file-chip" id="resumeFileName">Choose PDF or DOCX resume</span>
+                                    </label>
+                                    <button class="ghost-btn" type="submit">Analyze Resume</button>
+                                </form>
+                            </div>
+                            <div class="analysis-grid">
+                                <div class="glass-card">
+                                    <h3 class="card-title">ATS Score</h3>
+                                    <div class="metric-ring" id="atsRing"><span id="atsRingValue">0%</span></div>
+                                    <p class="subtle" id="atsHeadline">Upload a resume to populate ATS scoring.</p>
+                                </div>
+                                <div class="glass-card">
+                                    <h3 class="card-title">Keyword Match</h3>
+                                    <div class="progress-group">
+                                        <div class="progress-item">
+                                            <div class="progress-label"><span>Keyword Match</span><span id="keywordMatchValue">0%</span></div>
+                                            <div class="progress-bar"><span id="keywordMatchBar" style="width:0%"></span></div>
+                                        </div>
+                                        <div class="progress-item">
+                                            <div class="progress-label"><span>Format Score</span><span id="formatScoreValue">0%</span></div>
+                                            <div class="progress-bar"><span id="formatScoreBar" style="width:0%"></span></div>
+                                        </div>
+                                        <div class="progress-item">
+                                            <div class="progress-label"><span>Section Score</span><span id="sectionScoreValue">0%</span></div>
+                                            <div class="progress-bar"><span id="sectionScoreBar" style="width:0%"></span></div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="glass-card">
+                                    <h3 class="card-title">Missing Skills</h3>
+                                    <div class="chips" id="missingSkillsList">
+                                        <span class="chip">No analysis yet</span>
+                                    </div>
+                                </div>
+                                <div class="glass-card">
+                                    <h3 class="card-title">Suggestions</h3>
+                                    <ul class="suggestion-list" id="analyzerSuggestions">
+                                        <li>Run an analysis to receive targeted suggestions.</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="tab-builder" class="tab-panel">
+                        <div class="content-scroll">
+                            <div class="section-title">
+                                <div>
+                                    <h2>Resume Builder</h2>
+                                    <p>The builder stays in sync with the chat. Edit your core details and download a DOCX whenever you're ready.</p>
+                                </div>
+                                <button class="builder-action" type="button" id="downloadResumeBtn">Generate Resume DOCX</button>
+                            </div>
+                            <div class="builder-layout">
+                                <div class="builder-card">
+                                    <h3 class="card-title">Personal Info</h3>
+                                    <input class="builder-input" id="builderName" placeholder="Full name">
+                                    <input class="builder-input" id="builderEmail" placeholder="Email">
+                                    <input class="builder-input" id="builderPhone" placeholder="Phone">
+                                </div>
+                                <div class="builder-card">
+                                    <h3 class="card-title">Summary</h3>
+                                    <textarea class="builder-textarea" id="builderSummary" rows="7" placeholder="Professional summary"></textarea>
+                                </div>
+                                <div class="builder-card full">
+                                    <h3 class="card-title">Skills</h3>
+                                    <div class="tag-list" id="builderSkills"></div>
+                                </div>
+                                <div class="builder-card">
+                                    <h3 class="card-title">Experience</h3>
+                                    <div class="builder-stack" id="builderExperience"></div>
+                                </div>
+                                <div class="builder-card">
+                                    <h3 class="card-title">Projects</h3>
+                                    <div class="builder-stack" id="builderProjects"></div>
+                                </div>
+                                <div class="builder-card full">
+                                    <h3 class="card-title">Education</h3>
+                                    <div class="builder-stack" id="builderEducation"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="tab-dashboard" class="tab-panel">
+                        <div class="content-scroll">
+                            <div class="section-title">
+                                <div>
+                                    <h2>Dashboard</h2>
+                                    <p>A live overview of ATS momentum, skills density, resume completeness, and keyword readiness.</p>
+                                </div>
+                            </div>
+                            <div class="dashboard-grid">
+                                <div class="glass-card">
+                                    <h3 class="card-title">ATS Performance</h3>
+                                    <div class="metric-ring" id="dashboardAtsRing"><span id="dashboardAtsValue">0%</span></div>
+                                    <p class="subtle" id="dashboardAtsCopy">ATS scoring will update after analysis.</p>
+                                </div>
+                                <div class="glass-card">
+                                    <h3 class="card-title">Resume Completeness</h3>
+                                    <div class="progress-group" id="completenessBars"></div>
+                                </div>
+                                <div class="glass-card">
+                                    <h3 class="card-title">Skills Distribution</h3>
+                                    <div class="skill-bars" id="skillsDistribution"></div>
+                                </div>
+                                <div class="glass-card">
+                                    <h3 class="card-title">Keyword Match</h3>
+                                    <div class="progress-group">
+                                        <div class="progress-item">
+                                            <div class="progress-label"><span>Keyword Match Score</span><span id="dashboardKeywordValue">0%</span></div>
+                                            <div class="progress-bar"><span id="dashboardKeywordBar" style="width:0%"></span></div>
+                                        </div>
+                                        <div class="progress-item">
+                                            <div class="progress-label"><span>Captured Skills</span><span id="dashboardSkillsValue">0</span></div>
+                                            <div class="progress-bar"><span id="dashboardSkillsBar" style="width:0%"></span></div>
+                                        </div>
+                                        <div class="progress-item">
+                                            <div class="progress-label"><span>Project Coverage</span><span id="dashboardProjectsValue">0</span></div>
+                                            <div class="progress-bar"><span id="dashboardProjectsBar" style="width:0%"></span></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="tab-jobs" class="tab-panel">
+                        <div class="content-scroll">
+                            <div class="section-title">
+                                <div>
+                                    <h2>Job Search</h2>
+                                    <p>Top matching roles inferred from your skills, experience, and current resume direction.</p>
+                                </div>
+                                <button class="ghost-btn" id="refreshJobsBtn" type="button">Refresh Jobs</button>
+                            </div>
+                            <div class="job-grid" id="jobsGrid"></div>
+                        </div>
+                    </div>
+
+                    <div id="tab-interview" class="tab-panel">
+                        <div class="content-scroll">
+                            <div class="section-title">
+                                <div>
+                                    <h2>Interview Questions</h2>
+                                    <p>Role-based, project-based, and skill-based questions generated from your live resume context.</p>
+                                </div>
+                                <button class="ghost-btn" id="refreshInterviewBtn" type="button">Generate Questions</button>
+                            </div>
+                            <div class="question-groups" id="interviewGroups"></div>
+                        </div>
+                    </div>
+
+                    <div id="tab-json" class="tab-panel">
+                        <div class="content-scroll">
+                            <div class="section-title">
+                                <div>
+                                    <h2>Live Resume JSON</h2>
+                                    <p>The only place raw structured JSON is shown.</p>
+                                </div>
+                            </div>
+                            <pre class="code-block" id="resumeJson"></pre>
+                        </div>
                     </div>
                 </div>
-                <div id="tab-builder" class="tab-panel">
-                    <div class="card"><h2>Resume Builder</h2><p class="hint">Download resume from captured JSON.</p><button class="btn" id="downloadResumeBtn" type="button">Generate Resume DOCX</button></div>
-                </div>
-                <div id="tab-dashboard" class="tab-panel">
-                    <div class="card"><h2>Dashboard</h2><pre class="json-box" id="dashboardJson"></pre></div>
-                </div>
-                <div id="tab-jobs" class="tab-panel">
-                    <div class="card"><h2>Job Search</h2><button class="btn" id="refreshJobsBtn" type="button">Fetch Top Jobs</button><pre class="json-box" id="jobsJson"></pre></div>
-                </div>
-                <div id="tab-interview" class="tab-panel">
-                    <div class="card"><h2>Interview Schemer</h2><button class="btn" id="refreshInterviewBtn" type="button">Generate Questions</button><pre class="json-box" id="interviewJson"></pre></div>
-                </div>
-                <div id="tab-json" class="tab-panel">
-                    <h2>Live Resume JSON</h2>
-                    <pre id="resumeJson"></pre>
-                </div>
-            </div>
+            </section>
         </section>
     </div>
 
     <script>
         const initialMessages = {{ history|tojson }};
         let resumeData = {{ resume|tojson }};
+        let dashboardData = {{ dashboard_data|tojson }};
+        let analysisState = {{ analysis_data|tojson }};
+        let jobsState = [];
+        let interviewState = [];
+        const jobRoles = {{ job_roles|tojson }};
+
         const messagesEl = document.getElementById("messages");
         const resumeEl = document.getElementById("resumeJson");
         const formEl = document.getElementById("chatForm");
@@ -352,17 +848,35 @@ CHAT_PAGE_TEMPLATE = """
         const sendButtonEl = document.getElementById("sendButton");
         const statusEl = document.getElementById("statusText");
         const clearChatButtonEl = document.getElementById("clearChatButton");
-        const jobsJsonEl = document.getElementById("jobsJson");
-        const interviewJsonEl = document.getElementById("interviewJson");
-        const dashboardJsonEl = document.getElementById("dashboardJson");
-        const jobRoles = {{ job_roles|tojson }};
-        const initialDashboard = {{ dashboard_data|tojson }};
+        const categoryInput = document.getElementById("categoryInput");
+        const roleInput = document.getElementById("roleInput");
+        const resumeFileInput = document.getElementById("resumeFileInput");
+        const resumeFileName = document.getElementById("resumeFileName");
 
-        function renderResume() {
-            resumeEl.textContent = JSON.stringify(resumeData, null, 2);
-            document.getElementById("skillCount").textContent = (resumeData.skills || []).length;
-            document.getElementById("experienceCount").textContent = (resumeData.experience || []).length;
-            document.getElementById("projectCount").textContent = (resumeData.projects || []).length;
+        function setRingProgress(id, value, labelId = null) {
+            const element = document.getElementById(id);
+            if (element) {
+                element.style.setProperty("--ring-progress", `${Math.max(0, Math.min(100, value))}%`);
+            }
+            if (labelId) {
+                const label = document.getElementById(labelId);
+                if (label) {
+                    label.textContent = `${Math.round(value)}%`;
+                }
+            }
+        }
+
+        function setBar(id, value, labelId = null, suffix = "%") {
+            const bar = document.getElementById(id);
+            if (bar) {
+                bar.style.width = `${Math.max(0, Math.min(100, value))}%`;
+            }
+            if (labelId) {
+                const label = document.getElementById(labelId);
+                if (label) {
+                    label.textContent = `${Math.round(value)}${suffix}`;
+                }
+            }
         }
 
         function appendMessage(role, content) {
@@ -385,24 +899,241 @@ CHAT_PAGE_TEMPLATE = """
             initialMessages.forEach((message) => appendMessage(message.role, message.content));
         }
 
+        function renderTopStats(historyLength = initialMessages.length) {
+            document.getElementById("memoryCount").textContent = `${historyLength} turns`;
+            document.getElementById("skillCount").textContent = (resumeData.skills || []).length;
+            document.getElementById("experienceCount").textContent = (resumeData.experience || []).length;
+            document.getElementById("projectCount").textContent = (resumeData.projects || []).length;
+        }
+
+        function renderResumeJson() {
+            resumeEl.textContent = JSON.stringify(resumeData, null, 2);
+        }
+
+        function renderBuilder() {
+            const personalInfo = resumeData.personal_info || {};
+            document.getElementById("builderName").value = personalInfo.full_name || "";
+            document.getElementById("builderEmail").value = personalInfo.email || "";
+            document.getElementById("builderPhone").value = personalInfo.phone || "";
+            document.getElementById("builderSummary").value = resumeData.summary || "";
+
+            const skillsEl = document.getElementById("builderSkills");
+            const experienceEl = document.getElementById("builderExperience");
+            const projectsEl = document.getElementById("builderProjects");
+            const educationEl = document.getElementById("builderEducation");
+
+            skillsEl.innerHTML = (resumeData.skills || []).length
+                ? (resumeData.skills || []).map((skill) => `<span class="tag">${skill}</span>`).join("")
+                : `<div class="empty-state">Skills extracted from chat will appear here.</div>`;
+
+            experienceEl.innerHTML = (resumeData.experience || []).length
+                ? (resumeData.experience || []).map((item) => `
+                    <div class="builder-item">
+                        <h4>${item.role || "Experience Entry"}${item.company ? ` · ${item.company}` : ""}</h4>
+                        <p>${item.description || "No description yet."}</p>
+                    </div>
+                `).join("")
+                : `<div class="empty-state">Experience captured from chat will appear here.</div>`;
+
+            projectsEl.innerHTML = (resumeData.projects || []).length
+                ? (resumeData.projects || []).map((item) => `
+                    <div class="builder-item">
+                        <h4>${item.name || "Project"}</h4>
+                        <p>${item.description || "No description yet."}</p>
+                        <div class="tag-list">${(item.technologies || []).map((tech) => `<span class="tag">${tech}</span>`).join("")}</div>
+                    </div>
+                `).join("")
+                : `<div class="empty-state">Projects captured from chat will appear here.</div>`;
+
+            educationEl.innerHTML = (resumeData.education || []).length
+                ? (resumeData.education || []).map((item) => `
+                    <div class="builder-item">
+                        <h4>${item.degree || "Education Entry"}</h4>
+                        <p>${[item.college, item.year].filter(Boolean).join(" · ") || "More details needed."}</p>
+                    </div>
+                `).join("")
+                : `<div class="empty-state">Education details captured from chat will appear here.</div>`;
+        }
+
+        function renderAnalyzer() {
+            const atsScore = analysisState && analysisState.ats_score ? analysisState.ats_score : 0;
+            const keywordMatch = analysisState && analysisState.keyword_match ? analysisState.keyword_match.score || 0 : 0;
+            const formatScore = analysisState && analysisState.format_score ? analysisState.format_score : 0;
+            const sectionScore = analysisState && analysisState.section_score ? analysisState.section_score : 0;
+            const missingSkills = analysisState && analysisState.keyword_match ? (analysisState.keyword_match.missing_skills || []) : [];
+            const suggestionBuckets = [
+                ...(analysisState.contact_suggestions || []),
+                ...(analysisState.summary_suggestions || []),
+                ...(analysisState.skills_suggestions || []),
+                ...(analysisState.experience_suggestions || []),
+                ...(analysisState.education_suggestions || []),
+                ...(analysisState.format_suggestions || []),
+                ...(analysisState.suggestions || []),
+            ].filter(Boolean);
+
+            setRingProgress("atsRing", atsScore, "atsRingValue");
+            setBar("keywordMatchBar", keywordMatch, "keywordMatchValue");
+            setBar("formatScoreBar", formatScore, "formatScoreValue");
+            setBar("sectionScoreBar", sectionScore, "sectionScoreValue");
+
+            document.getElementById("atsHeadline").textContent = atsScore
+                ? `Your current ATS score is ${Math.round(atsScore)}%.`
+                : "Upload a resume to populate ATS scoring.";
+
+            document.getElementById("missingSkillsList").innerHTML = missingSkills.length
+                ? missingSkills.map((skill) => `<span class="chip">${skill}</span>`).join("")
+                : `<span class="chip">No missing skills detected yet</span>`;
+
+            document.getElementById("analyzerSuggestions").innerHTML = suggestionBuckets.length
+                ? suggestionBuckets.slice(0, 8).map((item) => `<li>${item}</li>`).join("")
+                : `<li>Run an analysis to receive targeted suggestions.</li>`;
+        }
+
+        function renderDashboard() {
+            const ats = analysisState && analysisState.ats_score ? analysisState.ats_score : dashboardData.avg_ats_score || 0;
+            const keyword = analysisState && analysisState.keyword_match ? analysisState.keyword_match.score || 0 : 0;
+            const skillsCount = (resumeData.skills || []).length;
+            const projectCount = (resumeData.projects || []).length;
+            const completeness = [
+                { label: "Skills", value: skillsCount ? 100 : 0 },
+                { label: "Experience", value: (resumeData.experience || []).length ? 100 : 0 },
+                { label: "Projects", value: projectCount ? 100 : 0 },
+                { label: "Education", value: (resumeData.education || []).length ? 100 : 0 },
+                { label: "Summary", value: resumeData.summary ? 100 : 0 }
+            ];
+
+            setRingProgress("dashboardAtsRing", ats, "dashboardAtsValue");
+            document.getElementById("dashboardAtsCopy").textContent = ats
+                ? `Your workspace is tracking a ${Math.round(ats)}% ATS benchmark.`
+                : "Chat and analysis will start populating ATS guidance here.";
+
+            const completenessBars = document.getElementById("completenessBars");
+            completenessBars.innerHTML = completeness.map((item) => `
+                <div class="progress-item">
+                    <div class="progress-label"><span>${item.label}</span><span>${item.value}%</span></div>
+                    <div class="progress-bar"><span style="width:${item.value}%"></span></div>
+                </div>
+            `).join("");
+
+            const skillsSource = dashboardData.skill_distribution && Object.keys(dashboardData.skill_distribution).length
+                ? dashboardData.skill_distribution
+                : Object.fromEntries((resumeData.skills || []).slice(0, 8).map((skill, index) => [skill, Math.max(1, 8 - index)]));
+            const skillsRows = Object.entries(skillsSource).slice(0, 6);
+            const maxCount = skillsRows.length ? Math.max(...skillsRows.map(([, value]) => Number(value) || 1)) : 1;
+            document.getElementById("skillsDistribution").innerHTML = skillsRows.length
+                ? skillsRows.map(([skill, count]) => `
+                    <div class="skill-row">
+                        <div class="skill-name">${skill}</div>
+                        <div class="skill-track"><span style="width:${((Number(count) || 1) / maxCount) * 100}%"></span></div>
+                        <div class="skill-count">${count}</div>
+                    </div>
+                `).join("")
+                : `<div class="empty-state">Skills captured from chat will create the distribution chart.</div>`;
+
+            setBar("dashboardKeywordBar", keyword, "dashboardKeywordValue");
+            setBar("dashboardSkillsBar", Math.min(100, skillsCount * 12), "dashboardSkillsValue", "");
+            setBar("dashboardProjectsBar", Math.min(100, projectCount * 25), "dashboardProjectsValue", "");
+            document.getElementById("dashboardSkillsValue").textContent = skillsCount;
+            document.getElementById("dashboardProjectsValue").textContent = projectCount;
+        }
+
+        function renderJobs() {
+            const grid = document.getElementById("jobsGrid");
+            if (!jobsState.length) {
+                grid.innerHTML = `<div class="empty-state">Job cards will appear here once your resume has enough signal to infer role and skills.</div>`;
+                return;
+            }
+            grid.innerHTML = jobsState.map((job) => `
+                <article class="job-card">
+                    <div>
+                        <h3>${job.title || "Role"}</h3>
+                        <div class="job-company">${job.company || "Company unavailable"}</div>
+                    </div>
+                    <div class="job-copy">${job.description || "No description available."}</div>
+                    <div class="job-meta">
+                        <span class="score-pill">${job.similarity_score || 0}% match</span>
+                        <a class="apply-btn" href="${job.url || "#"}" target="_blank" rel="noreferrer">Apply</a>
+                    </div>
+                </article>
+            `).join("");
+        }
+
+        function renderInterview() {
+            const container = document.getElementById("interviewGroups");
+            if (!interviewState.length) {
+                container.innerHTML = `<div class="empty-state">Generate interview questions after building a little more resume context.</div>`;
+                return;
+            }
+            const grouped = {
+                "Role-Based Questions": interviewState.slice(0, 3),
+                "Project-Based Questions": interviewState.slice(3, 5),
+                "Skill-Based Questions": interviewState.slice(5)
+            };
+            container.innerHTML = Object.entries(grouped).map(([title, questions]) => `
+                <section class="question-card">
+                    <h3>${title}</h3>
+                    <ol class="question-list">
+                        ${questions.map((question) => `<li>${question}</li>`).join("")}
+                    </ol>
+                </section>
+            `).join("");
+        }
+
+        function renderAll(historyLength = initialMessages.length) {
+            renderTopStats(historyLength);
+            renderResumeJson();
+            renderBuilder();
+            renderAnalyzer();
+            renderDashboard();
+            renderJobs();
+            renderInterview();
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll(".tab-btn").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === tabId));
+            document.querySelectorAll(".tab-panel").forEach((panel) => panel.classList.toggle("active", panel.id === tabId));
+        }
+
+        function populateAnalyzerSelectors() {
+            const categories = Object.keys(jobRoles || {});
+            categoryInput.innerHTML = categories.map((category) => `<option value="${category}">${category}</option>`).join("");
+            function renderRoles() {
+                const currentCategory = categoryInput.value;
+                const roles = Object.keys((jobRoles && jobRoles[currentCategory]) || {});
+                roleInput.innerHTML = roles.map((role) => `<option value="${role}">${role}</option>`).join("");
+            }
+            categoryInput.addEventListener("change", renderRoles);
+            renderRoles();
+        }
+
+        async function loadDashboard() {
+            const response = await fetch("/dashboard/data");
+            const data = await response.json();
+            dashboardData = data || {};
+            renderDashboard();
+        }
+
         async function clearChat() {
             const response = await fetch("/chat/reset", { method: "POST" });
             if (response.ok) {
                 window.location.reload();
             }
         }
-        function switchTab(tabId) {
-            document.querySelectorAll(".tab-btn").forEach(btn => btn.classList.toggle("active", btn.dataset.tab === tabId));
-            document.querySelectorAll(".tab-panel").forEach(panel => panel.classList.toggle("active", panel.id === tabId));
-        }
-        document.querySelectorAll(".tab-btn").forEach(btn => {
+
+        document.querySelectorAll(".tab-btn").forEach((btn) => {
             btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+        });
+
+        resumeFileInput.addEventListener("change", () => {
+            resumeFileName.textContent = resumeFileInput.files.length ? resumeFileInput.files[0].name : "Choose PDF or DOCX resume";
         });
 
         formEl.addEventListener("submit", async (event) => {
             event.preventDefault();
             const message = inputEl.value.trim();
-            if (!message) return;
+            if (!message) {
+                return;
+            }
 
             appendMessage("user", message);
             inputEl.value = "";
@@ -413,21 +1144,20 @@ CHAT_PAGE_TEMPLATE = """
                 const response = await fetch("/chat", {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ message })
+                    body: JSON.stringify({ message, role: roleInput.value })
                 });
                 const data = await response.json();
                 if (!response.ok) {
                     throw new Error(data.message || "Something went wrong.");
                 }
                 appendMessage("assistant", data.reply);
-                resumeData = data.resume;
-                renderResume();
-                jobsJsonEl.textContent = JSON.stringify(data.jobs || [], null, 2);
-                interviewJsonEl.textContent = JSON.stringify(data.interview_questions || [], null, 2);
-                document.getElementById("memoryCount").textContent = `${data.history_length || 0} turns`;
+                resumeData = data.resume || resumeData;
+                jobsState = data.jobs || [];
+                interviewState = data.interview_questions || [];
+                renderAll(data.history_length || messagesEl.children.length);
                 statusEl.textContent = data.extracted_data && Object.keys(data.extracted_data).length
                     ? "Structured resume data updated."
-                    : "No resume entities captured from that message.";
+                    : "Conversation stored without changing resume data.";
             } catch (error) {
                 appendMessage("assistant", `I couldn't complete that request: ${error.message}`);
                 statusEl.textContent = "Request failed.";
@@ -438,29 +1168,43 @@ CHAT_PAGE_TEMPLATE = """
         });
 
         clearChatButtonEl.addEventListener("click", clearChat);
+
         document.getElementById("refreshJobsBtn").addEventListener("click", async () => {
             const response = await fetch("/jobs/recommendations");
             const data = await response.json();
-            jobsJsonEl.textContent = JSON.stringify(data.jobs || [], null, 2);
+            jobsState = data.jobs || [];
+            renderJobs();
         });
+
         document.getElementById("refreshInterviewBtn").addEventListener("click", async () => {
             const response = await fetch("/interview/questions");
             const data = await response.json();
-            interviewJsonEl.textContent = JSON.stringify(data.interview_questions || [], null, 2);
+            interviewState = data.interview_questions || [];
+            renderInterview();
         });
+
         document.getElementById("analyzerForm").addEventListener("submit", async (event) => {
             event.preventDefault();
             const formData = new FormData(event.target);
             const response = await fetch("/analyzer", { method: "POST", body: formData });
             const data = await response.json();
-            document.getElementById("analyzerResult").textContent = JSON.stringify(data, null, 2);
+            if (data.status === "success") {
+                analysisState = data.analysis || {};
+                statusEl.textContent = "Resume analysis complete.";
+                renderAnalyzer();
+                renderDashboard();
+                switchTab("tab-analyzer");
+            } else {
+                statusEl.textContent = data.message || "Resume analysis failed.";
+            }
         });
+
         document.getElementById("downloadResumeBtn").addEventListener("click", async () => {
             const personalInfo = resumeData.personal_info || {};
             const payload = {
-                name: personalInfo.full_name || "Candidate",
-                email: personalInfo.email || "candidate@example.com",
-                phone: personalInfo.phone || "0000000000",
+                name: document.getElementById("builderName").value || personalInfo.full_name || "Candidate",
+                email: document.getElementById("builderEmail").value || personalInfo.email || "candidate@example.com",
+                phone: document.getElementById("builderPhone").value || personalInfo.phone || "0000000000",
                 education: resumeData.education || [],
                 experience: resumeData.experience || [],
                 skills: resumeData.skills || []
@@ -476,37 +1220,37 @@ CHAT_PAGE_TEMPLATE = """
             }
             const blob = await response.blob();
             const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download = "resume.docx";
-            a.click();
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "resume.docx";
+            link.click();
             URL.revokeObjectURL(url);
+            statusEl.textContent = "Resume downloaded.";
         });
-        function populateAnalyzerSelectors() {
-            const categoryInput = document.getElementById("categoryInput");
-            const roleInput = document.getElementById("roleInput");
-            const categories = Object.keys(jobRoles || {});
-            categoryInput.innerHTML = categories.map(category => `<option value="${category}">${category}</option>`).join("");
-            function renderRoles() {
-                const currentCategory = categoryInput.value;
-                const roles = Object.keys((jobRoles && jobRoles[currentCategory]) || {});
-                roleInput.innerHTML = roles.map(role => `<option value="${role}">${role}</option>`).join("");
-            }
-            categoryInput.addEventListener("change", renderRoles);
-            renderRoles();
-        }
-        async function loadDashboard() {
-            const response = await fetch("/dashboard/data");
-            const data = await response.json();
-            dashboardJsonEl.textContent = JSON.stringify(data, null, 2);
-        }
+
+        document.getElementById("builderName").addEventListener("input", (event) => {
+            resumeData.personal_info = resumeData.personal_info || {};
+            resumeData.personal_info.full_name = event.target.value;
+            renderResumeJson();
+        });
+        document.getElementById("builderEmail").addEventListener("input", (event) => {
+            resumeData.personal_info = resumeData.personal_info || {};
+            resumeData.personal_info.email = event.target.value;
+            renderResumeJson();
+        });
+        document.getElementById("builderPhone").addEventListener("input", (event) => {
+            resumeData.personal_info = resumeData.personal_info || {};
+            resumeData.personal_info.phone = event.target.value;
+            renderResumeJson();
+        });
+        document.getElementById("builderSummary").addEventListener("input", (event) => {
+            resumeData.summary = event.target.value;
+            renderResumeJson();
+        });
 
         renderHistory();
-        renderResume();
-        jobsJsonEl.textContent = "[]";
-        interviewJsonEl.textContent = "[]";
-        dashboardJsonEl.textContent = JSON.stringify(initialDashboard, null, 2);
         populateAnalyzerSelectors();
+        renderAll(initialMessages.length);
         loadDashboard();
     </script>
 </body>
@@ -814,7 +1558,15 @@ def has_enough_resume_data(resume):
 def generate_interview_questions(resume_data):
     role = infer_job_title(resume_data)
     history = session.get("history", [])
-    return generate_interview_questions_ml(resume_data, role, history)
+    questions, used_gemini = generate_interview_questions_ml(
+        resume_data,
+        role,
+        history,
+        session.get("gemini_calls", 0)
+    )
+    if used_gemini:
+        session["gemini_calls"] = session.get("gemini_calls", 0) + 1
+    return questions
 
 def load_image(image_name):
     """Load image from static directory"""
@@ -839,7 +1591,8 @@ def home():
         history=session["history"],
         resume=session["resume_data"],
         job_roles=job_roles,
-        dashboard_data=build_dashboard_data()
+        dashboard_data=build_dashboard_data(),
+        analysis_data=session.get("analytics_data", {})
     )
 
 @app.route('/analyzer', methods=['GET', 'POST'])
@@ -1154,21 +1907,16 @@ def chat():
 
         session.setdefault("history", [])
         session.setdefault("resume_data", get_default_chat_resume())
+        session.setdefault("gemini_calls", 0)
 
         intent = predict_intent(user_input)
         history = session["history"]
         history.append({"role": "user", "content": user_input})
         ml_text = enhance_text_ml(user_input)
         extracted_data = extract_resume_entities(user_input, intent)
-        updated_resume = update_resume(session["resume_data"], intent, extracted_data)
+        enhanced_data = enhance_extracted_entities(extracted_data, intent)
+        updated_resume = update_resume(session["resume_data"], intent, enhanced_data)
         session["resume_data"] = updated_resume
-        ai_text = polish_with_gemini(
-            user_input,
-            ml_text,
-            intent,
-            history,
-            session["resume_data"]
-        )
         jobs = []
         interview_questions = []
 
@@ -1183,28 +1931,44 @@ def chat():
         if has_enough_resume_data(updated_resume):
             resume_text = resume_to_text(updated_resume)
             job_title = infer_job_title(updated_resume)
-            jobs = fetch_and_rank_jobs(resume_text, job_title)[:3]
+            jobs = fetch_and_rank_jobs(resume_text, job_title)[:5]
 
+        response_type = decide_response_type(intent, user_input)
         if wants_interview_prep:
             role = data.get("role") or infer_job_title(updated_resume)
-            interview_questions = generate_interview_questions_ml(updated_resume, role, history)
-            reply = generate_conversational_reply(
+            interview_questions, used_gemini_for_questions = generate_interview_questions_ml(
+                updated_resume,
+                role,
+                history,
+                session.get("gemini_calls", 0)
+            )
+            if used_gemini_for_questions:
+                session["gemini_calls"] = session.get("gemini_calls", 0) + 1
+            reply, used_gemini_for_reply = generate_response(
                 user_input,
                 "interview",
-                ai_text,
-                history,
                 updated_resume,
-                jobs
+                history=history,
+                gemini_calls=session.get("gemini_calls", 0),
+                jobs=jobs,
+                extracted_data=extracted_data,
+                enhanced_data=enhanced_data
             )
+            if used_gemini_for_reply:
+                session["gemini_calls"] = session.get("gemini_calls", 0) + 1
         else:
-            reply = generate_conversational_reply(
+            reply, used_gemini_for_reply = generate_response(
                 user_input,
                 intent,
-                ai_text,
-                history,
                 updated_resume,
-                jobs
+                history=history,
+                gemini_calls=session.get("gemini_calls", 0),
+                jobs=jobs,
+                extracted_data=extracted_data,
+                enhanced_data=enhanced_data
             )
+            if used_gemini_for_reply:
+                session["gemini_calls"] = session.get("gemini_calls", 0) + 1
 
         if interview_questions:
             reply = (
@@ -1219,10 +1983,14 @@ def chat():
         return jsonify({
             "reply": reply,
             "resume": updated_resume,
-            "jobs": jobs[:5],
+            "jobs": jobs,
             "interview_questions": interview_questions,
             "extracted_data": extracted_data,
-            "history_length": len(session["history"])
+            "enhanced_data": enhanced_data,
+            "ml_text": ml_text,
+            "history_length": len(session["history"]),
+            "response_type": response_type,
+            "gemini_calls": session.get("gemini_calls", 0)
         })
     except Exception as e:
         return jsonify({"message": str(e)}), 500
@@ -1232,6 +2000,7 @@ def chat():
 def reset_chat():
     session["history"] = []
     session["resume_data"] = get_default_chat_resume()
+    session["gemini_calls"] = 0
     session.modified = True
     return jsonify({"status": "success"})
 
@@ -1240,7 +2009,16 @@ def interview_prep():
     role = request.args.get('role', 'Software Engineer')
     session.setdefault("resume_data", get_default_chat_resume())
     session.setdefault("history", [])
-    questions = generate_interview_questions_ml(session["resume_data"], role, session["history"])
+    session.setdefault("gemini_calls", 0)
+    questions, used_gemini = generate_interview_questions_ml(
+        session["resume_data"],
+        role,
+        session["history"],
+        session.get("gemini_calls", 0)
+    )
+    if used_gemini:
+        session["gemini_calls"] = session.get("gemini_calls", 0) + 1
+        session.modified = True
     return jsonify({"questions": questions})
 
 
